@@ -1,0 +1,6 @@
+# Plan data files (loaded/saved by gantt.html) stay local and are never committed
+*.json
+ganttdata.json
+
+# Test screenshots (SCREENSHOTS=1 node tests/run.mjs)
+tests/screenshots/
