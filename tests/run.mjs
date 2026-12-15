@@ -235,6 +235,31 @@ const text = (selector) => b.eval(`document.querySelector(${JSON.stringify(selec
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
+// Windows setups have shown the page decoded as Windows-1252 (e.g. "D1â€“D9"),
+// so gantt.html is kept pure ASCII and must render correctly under any encoding.
+test('gantt.html is pure ASCII and renders correctly even when read as Windows-1252', async () => {
+    const source = readFileSync(join(ROOT, 'gantt.html'), 'utf8');
+    const stray = [...source.matchAll(/[^\x00-\x7f]/g)].slice(0, 5)
+        .map(m => `line ${source.slice(0, m.index).split('\n').length}: U+${m[0].codePointAt(0).toString(16).toUpperCase()}`);
+    assert.deepEqual(stray, [], 'use \\uXXXX in scripts or &#x...; in markup instead');
+
+    const dir = mkdtempSync(join(tmpdir(), 'gantt-cp1252-'));
+    try {
+        const copy = join(dir, 'gantt.html');
+        writeFileSync(copy, source.replace('<meta charset="UTF-8">', '<meta charset="windows-1252">'));
+        await b.viewport(1400, 800);
+        await b.send('Page.navigate', { url: pathToFileURL(copy).href });
+        await b.waitFor(`window.__ganttReady`);
+        assert.equal(await b.eval('document.characterSet'), 'windows-1252');
+        await loadPlan(FIXTURE);
+        assert.equal(await windowOf(1), 'D1–D5');
+        await b.eval(`setTimelineMode('calendar')`);
+        assert.equal(await windowOf(1), 'Dec 7 – Dec 11');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test('first load shows the open dialog and no tasks', async () => {
     await openApp();
     assert.equal(await isVisible('open-prompt'), true);
